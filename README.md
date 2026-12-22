@@ -41,7 +41,8 @@ game.
 To check one NPC: click on it in the console, type `getscale`, reload the same save, click on it again and type
 `getscale` again. Two different numbers with no other mod changing sizes is this bug.
 
-Usually it is only a few NPCs per load: the ones the game you just left had changed. In our tests it was 1 to 12 heights.
+Usually it is only a few NPCs per load: the ones the game you just left had changed. In our tests it was 1 to 12
+heights.
 
 ## The cause
 
@@ -61,7 +62,8 @@ The game, read in the 1.7.104 code:
 - For an NPC record that means every value the plugins hold is loaded again, height and weight included.
 - Quitting to the main menu does the same clean-up.
 - On the first load of a session there is normally nothing to clean up. That is why the first load is fine.
-- A save holds no height and no weight of an NPC record: the code that saves and loads these records does not touch them.
+- A save holds no height and no weight of an NPC record: the code that saves and loads these records does not touch
+  them.
 
 The function that does the building was identified by that type name, not read line by line, and the other game versions
 were not read. The result was measured in game on AE 1.7.104, first load against second load, with `GetScale`:
@@ -99,13 +101,15 @@ Measured with `tests/cost.cpp`: 22,000 NPC records, on a desktop PC that was bus
 
 | | Time | Memory |
 |---|---|---|
-| Game start | 2 ms | 0.5 MB, until the first load |
+| Game start: checking the Address Library | about 15 ms | |
+| Game start: noting the sizes | 2 ms | 0.5 MB, until the first load |
 | First load or new game, once | about 8 ms | |
 | Each load, 300 NPCs resized at game start | 0.04 ms | 22 KB |
 | Each load, 3,000 NPCs resized at game start | 0.6 ms | 205 KB |
 | Each load, no NPC resized at game start | nothing | nothing |
 
-This is the time for the notes, without the game. After a load it also goes once over the NPCs around you. Nothing runs
+The first line is taken from the log of our other SKSE plugins, which read the same file the same way. The rest is the
+time for the notes, without the game. After a load it also goes once over the NPCs around you. Nothing runs
 while you play.
 
 ### What it cannot do
@@ -191,13 +195,13 @@ value before and after. The file is read at every load. The same text is in the 
 
 ### Compatibility
 
-- **SynthEBD:** its height lines go through SkyPatcher and are put back. Checked in its output, and in game with the private
-  version.
+- **SynthEBD:** its height lines go through SkyPatcher and are put back. Checked in its output, and in game with the
+  private version.
 - **RaceMenu / NiOverride, OBody, other body morph mods:** by their design they scale bones and morph bodies, not the
   height and weight of the NPC record, so there is nothing to clash with. Not tested one by one with this DLL.
 - **Racial Body Morphs:** not tested.
-- **Mods that change NPC height or weight with scripts:** their values are left alone, also when they set the plugin's own
-  value. See "What it cannot do" for the one rare case.
+- **Mods that change NPC height or weight with scripts:** their values are left alone, also when they set the plugin's
+  own value. See "What it cannot do" for the one rare case.
 - **Height mods with an `.esp`:** the plugin's value is the plugin value. Nothing changes.
 
 If SkyPatcher starts writing these values again after each load itself, this fix has nothing left to do and you can
