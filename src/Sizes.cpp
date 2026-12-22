@@ -34,6 +34,31 @@ namespace nhwf::sizes
 		Book                      g_book;
 		Settings                  g_settings;
 		std::atomic<std::int64_t> g_armUntil{ 0 };
+		std::atomic<bool>         g_off{ false };  // Guarded caught something: no more work in this session
+
+		// SKSE's revert call, its tasks and the game's events have no try/catch of their own: an exception that leaves one of
+		// them closes the game. Here it turns this fix off, because a look or a put back may be half done
+		template <class F>
+		void Guarded(const char* a_where, F&& a_func) noexcept
+		{
+			if (g_off.load()) {
+				return;
+			}
+			const auto off = [&](const char* a_why) {
+				g_off.store(true);
+				try {
+					logger::error("Off for this session: {} failed ({}).", a_where, a_why);
+				} catch (...) {  // no memory for the log line either
+				}
+			};
+			try {
+				a_func();
+			} catch (const std::exception& e) {
+				off(e.what());
+			} catch (...) {
+				off("unknown exception");
+			}
+		}
 
 		std::int64_t NowMs()
 		{
@@ -183,7 +208,11 @@ namespace nhwf::sizes
 			RE::BSEventNotifyControl ProcessEvent(const RE::TESObjectLoadedEvent* a_event, RE::BSTEventSource<RE::TESObjectLoadedEvent>*) override
 			{
 				if (a_event && a_event->loaded && NowMs() <= g_armUntil.load()) {
-					SKSE::GetTaskInterface()->AddTask([id = a_event->formID]() { FixActor(RE::TESForm::LookupByID<RE::Actor>(id)); });
+					Guarded("a loaded NPC", [&]() {
+						SKSE::GetTaskInterface()->AddTask([id = a_event->formID]() {
+							Guarded("the size of a loaded NPC", [&]() { FixActor(RE::TESForm::LookupByID<RE::Actor>(id)); });
+						});
+					});
 				}
 				return RE::BSEventNotifyControl::kContinue;
 			}
@@ -230,21 +259,23 @@ namespace nhwf::sizes
 				g_armUntil.store(NowMs() + kArmMs);
 			}
 			SKSE::GetTaskInterface()->AddTask([what = std::string(a_what), tally]() {
-				std::size_t resized = 0;
-				if (auto* lists = RE::ProcessLists::GetSingleton()) {
-					// not ForAllActors: it looks up non-const handles, and VR has no address for that (ID 12785)
-					for (const auto* list : lists->allProcesses) {
-						if (!list) {
-							continue;
-						}
-						for (const auto& handle : *list) {
-							if (const auto actor = handle.get()) {
-								resized += FixActor(actor.get());
+				Guarded("the size of the NPCs around the player", [&]() {
+					std::size_t resized = 0;
+					if (auto* lists = RE::ProcessLists::GetSingleton()) {
+						// not ForAllActors: it looks up non-const handles, which would need one more address (ID 12785)
+						for (const auto* list : lists->allProcesses) {
+							if (!list) {
+								continue;
+							}
+							for (const auto& handle : *list) {
+								if (const auto actor = handle.get()) {
+									resized += FixActor(actor.get());
+								}
 							}
 						}
 					}
-				}
-				logger::info("{}", LoadLine(what, tally, resized));
+					logger::info("{}", LoadLine(what, tally, resized));
+				});
 			});
 		}
 
@@ -268,8 +299,10 @@ namespace nhwf::sizes
 		void OnRevert(SKSE::SerializationInterface*)
 		{
 			g_armUntil.store(0);
-			std::lock_guard lock(g_lock);
-			Look();
+			Guarded("SKSE's revert call", []() {
+				std::lock_guard lock(g_lock);
+				Look();
+			});
 		}
 
 		void OnPostLoad()
@@ -332,6 +365,9 @@ namespace nhwf::sizes
 
 	void OnMessage(SKSE::MessagingInterface::Message* a_msg)
 	{
+		if (g_off.load()) {
+			return;
+		}
 		switch (a_msg->type) {
 		case SKSE::MessagingInterface::kDataLoaded:
 			OnDataLoaded();

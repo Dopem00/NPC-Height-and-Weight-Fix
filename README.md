@@ -19,8 +19,8 @@ records at game start.
 The same fix is also part of [Dopem's Fixes - All in One](https://github.com/Dopem00/Dopems-Fixes) from version 1.1.0
 on. You need only one of the two. If you have both, the All in One leaves this job to the single plugin.
 
-**Status of 1.0.0:** the DLL builds and its rule passes the tests in `tests/`. This DLL itself has not been run in the
-game yet. An earlier private version was, on AE 1.7.104 (see "Runtime coverage").
+**Tested:** the plugin passes the tests in `tests/`, which need no game. The mod page lists what has been tested in the
+game with this version. An earlier private version was run on AE 1.7.104 (see "Runtime coverage").
 
 ## The bug in plain words
 
@@ -109,8 +109,8 @@ Measured with `tests/cost.cpp`: 22,000 NPC records, on a desktop PC that was bus
 | Each load, no NPC resized at game start | nothing | nothing |
 
 The first line is taken from the log of our other SKSE plugins, which read the same file the same way. The rest is the
-time for the notes, without the game. After a load it also goes once over the NPCs around you. Nothing runs
-while you play.
+time for the notes, without the game. After each load it also goes once over the NPCs around you. After a load that put
+a height back, it also looks at NPCs that appear in the next 60 seconds. Otherwise it does nothing while you play.
 
 ### What it cannot do
 
@@ -133,13 +133,14 @@ changes nothing. A mod that changes sizes at game start before this fix looks is
 
 | Runtime | Status |
 |---|---|
-| AE 1.7.104 | This DLL: not run in game yet. The private version it comes from kept the heights over repeated reloads in six in-game checks, watching 36,187 NPCs. Changed since then: the plugin-value checks (step 3), notes only for resized NPCs, the settings file, the log line, and that only the NPCs concerned get their size applied again |
+| AE 1.7.104 | The mod page lists what has been tested in game with this version. The private version it comes from kept NPC heights when saves were loaded again: six loads of two saves in one session, 36,187 NPCs noted at game start. Changed since then: the plugin-value checks (step 3), notes only for resized NPCs, the settings file, the log line, and that only the NPCs concerned get their size applied again |
 | AE 1.6.317 to 1.6.1179, 1.7.99 | Not tested in game. All needed addresses are in the Address Library files for these versions |
 | SE 1.5.97 | Not tested in game. All needed addresses are in its Address Library file |
 | VR 1.4.15 | Not tested in game. All needed addresses are in the VR Address Library |
 
 At start the plugin checks that your Address Library file is there and has every address it needs. If not, it writes one
-`Not active` line and stays off.
+`Not active` line and stays off. If that file is damaged, not missing, the game closes with a message when it starts. Then
+install the Address Library again (on VR: the VR Address Library).
 
 ## Log
 
@@ -219,7 +220,8 @@ scripts\build.ps1 -CommonLib C:\path\to\CommonLibVR -Vcpkg C:\path\to\vcpkg
 ```
 
 It runs the tests, builds the DLL and PDB, and puts the mod manager zip into `dist/`. `scripts\test.ps1` runs only the
-tests, which need neither the game nor CommonLib. `IN_GAME_TEST.md` is the short check in the game.
+tests, which need neither the game nor CommonLib: the rule (`sizes_test.cpp`), and errors thrown inside the plugin, which
+must switch it off and not close the game (`throw_test.cpp`). `IN_GAME_TEST.md` is the short check in the game.
 
 ## Credits and licence
 
