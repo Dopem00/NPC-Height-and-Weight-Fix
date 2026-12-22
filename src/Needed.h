@@ -1,14 +1,14 @@
-// SkyPatcher Height and Weight Keeper - SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE and NOTICE)
+// NPC Height and Weight Fix - SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE and NOTICE)
 #pragma once
 // The Address Library IDs behind every game function and global the plugin uses through CommonLib. CommonLib ends the
-// game with a message box on a missing ID or file; main.cpp looks these up first and stays off instead.
+// game with a message box on a missing ID or file; Sizes.cpp looks these up first and stays off instead.
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <vector>
 
-namespace hwk
+namespace nhwf
 {
 	struct Needed
 	{

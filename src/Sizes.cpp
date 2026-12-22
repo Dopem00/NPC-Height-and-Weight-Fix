@@ -1,19 +1,22 @@
-// SkyPatcher Height and Weight Keeper - SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE and NOTICE)
-#include "PCH.h"
-#include "Keeper.h"
+// NPC Height and Weight Fix - SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE and NOTICE)
+#include "Host.h"
+#include "Sizes.h"
 #include "Book.h"
-#include "Settings.h"
+#include "Needed.h"
 
 // SkyPatcher writes TESNPC::height and ::weight (height= and weight= lines, also the ones SynthEBD generates) once, at
-// kDataLoaded. Loading a save while a game is running first undoes the running game: it walks that game's list of
-// changed forms and constructs an NPC record again from its plugin files when the record carries a change the game
-// cannot undo in place (README, "The cause"). The record then has the plugin's height and weight, and SkyPatcher's
-// kPostLoadGame pass does not write them again. The NPC is another size than after the first load.
+// kDataLoaded. Loading a save or quitting to the main menu first undoes the running game: the game walks its list of
+// changed forms and constructs an NPC record again from its plugin files when the record carries a change it cannot undo
+// in place (README, "The cause"). The record then has the plugin's height and weight, and SkyPatcher's kPostLoadGame pass
+// does not write them again. The NPC is another size than after the first load.
 //
 // Here:
 //   kDataLoaded, before SkyPatcher   note the plugin file's values (DLLs load, and so register, in name order)
-//   first kPreLoadGame / kNewGame    note the values all game-start patchers left
-//   kPostLoadGame / later kNewGame   a value that is back at the file's while the note differs is put back (Book.h)
+//   first kPreLoadGame / kNewGame    keep a note of each NPC the game-start patchers resized, free the rest. None: done,
+//                                    nothing below runs
+//   SKSE's revert call               right before the game undoes a session, for a load and for quitting to the main menu:
+//   or kPreLoadGame, if earlier      remember which values are at the plugin's already. Another mod did that (Book.h)
+//   kPostLoadGame / later kNewGame   put back the other values that are at the plugin's now
 //   then, on the main thread         the same for the temporary records of leveled NPCs, and SetScale with the actor's
 //                                    own scale on the loaded actors concerned, so the 3D takes the height
 //   TESObjectLoadedEvent, 60 s       the same for an actor whose 3D finishes loading right after that
@@ -21,11 +24,10 @@
 // The player's record is never touched (RaceMenu and the save own it). A body that is already loaded shows a weight that
 // was put back from its next 3D load on: rebuilding it needs a full 3D reset, which is not worth it here.
 
-namespace hwk::keeper
+namespace nhwf::sizes
 {
 	namespace
 	{
-		constexpr auto         kIni = "Data/SKSE/Plugins/HeightWeightKeeper.ini";
 		constexpr std::int64_t kArmMs = 60000;
 
 		std::mutex                g_lock;  // g_book, g_settings
@@ -36,12 +38,6 @@ namespace hwk::keeper
 		std::int64_t NowMs()
 		{
 			return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-		}
-
-		Settings LoadSettings()
-		{
-			std::ifstream in(kIni);
-			return in ? ReadSettings(in) : Settings{};
 		}
 
 		// every NPC record of the load order but the player's
@@ -63,18 +59,33 @@ namespace hwk::keeper
 			return std::format("{} {:08X}", name && *name ? name : "unnamed", a_npc->GetFormID());
 		}
 
+		RE::TESNPC* Record(Book::ID a_id) { return RE::TESForm::LookupByID<RE::TESNPC>(a_id); }
+
 		// g_lock held
 		void NoteStart()
 		{
 			ForEachRecord([](const RE::TESNPC* a_npc) { g_book.NoteStart(a_npc->GetFormID(), { a_npc->height, a_npc->weight }); });
 			g_book.CloseStart();
-			if (g_book.HeightsSet() || g_book.WeightsSet()) {
+			if (g_book.Size()) {
 				logger::info("Watching {}: {} and {} were set at game start by SkyPatcher or another mod.", Count(g_book.Size(), "NPC"),
 					Count(g_book.HeightsSet(), "height"), Count(g_book.WeightsSet(), "weight"));
 			} else {
-				logger::warn("No NPC height or weight was set at game start, so there is nothing to keep. If you do use SkyPatcher height= "
-							 "or weight= lines, check that HeightWeightKeeper.dll and SkyPatcher.dll still have their own names.");
+				logger::info("No NPC height or weight was set at game start, so there is nothing to do in this session. If you do use "
+							 "SkyPatcher height= or weight= lines, check that {} and SkyPatcher.dll still have their own names.",
+					host::kDll);
 			}
+		}
+
+		// g_lock held
+		void Look()
+		{
+			g_book.Look([](Book::ID a_id, Values& a_now) {
+				const auto* npc = Record(a_id);
+				if (npc) {
+					a_now = { npc->height, npc->weight };
+				}
+				return npc != nullptr;
+			});
 		}
 
 		// height and weight are template traits: follow the template while the record uses its traits and it is an NPC.
@@ -148,7 +159,7 @@ namespace hwk::keeper
 				}
 				resize = g_settings.height && note->heightReverted;
 				if (npc->IsDynamicForm()) {
-					const auto out = Book::Apply(*note, npc->height, npc->weight, g_settings.height, g_settings.weight);
+					const auto out = note->Apply(npc->height, npc->weight, g_settings.height, g_settings.weight);
 					resize = resize || out.height == Verdict::kRevert;
 				}
 			}
@@ -180,32 +191,42 @@ namespace hwk::keeper
 
 		void PutBack(std::string_view a_what)
 		{
-			const auto settings = LoadSettings();
+			const auto settings = host::LoadSettings();
 			Tally      tally;
 			{
 				std::lock_guard lock(g_lock);
 				g_settings = settings;
-				if (!settings.height && !settings.weight) {
-					logger::info("{}: bHeight and bWeight are both false in HeightWeightKeeper.ini, nothing checked.", a_what);
-					return;
-				}
-				ForEachRecord([&](RE::TESNPC* a_npc) {
-					const Values before{ a_npc->height, a_npc->weight };
-					const auto   out = g_book.Check(a_npc->GetFormID(), a_npc->height, a_npc->weight, settings.height, settings.weight);
+				g_book.PutBack(settings.height, settings.weight, [&](Book::ID a_id, auto&& a_check) {
+					auto* npc = Record(a_id);
+					if (!npc) {
+						return;
+					}
+					const Values before{ npc->height, npc->weight };
+					const auto   out = a_check(npc->height, npc->weight);
 					if (out.height == Verdict::kAsNoted && out.weight == Verdict::kAsNoted) {
 						return;
 					}
-					const auto label = Label(a_npc);
+					const auto label = Label(npc);
 					tally.Add(out, label);
 					if (settings.details && out.height == Verdict::kRevert) {
-						logger::info("  {}: height {:.4f} -> {:.4f}", label, before.height, a_npc->height);
+						logger::info("  {}: height {:.4f} -> {:.4f}", label, before.height, npc->height);
 					}
 					if (settings.details && out.weight == Verdict::kRevert) {
-						logger::info("  {}: weight {:.1f} -> {:.1f}", label, before.weight, a_npc->weight);
+						logger::info("  {}: weight {:.1f} -> {:.1f}", label, before.weight, npc->weight);
 					}
 				});
 			}
+			if (!settings.height && !settings.weight) {
+				logger::info("{}: bHeight and bWeight are both false in {}, nothing put back.", a_what, host::kIni);
+				return;
+			}
 			if (tally.heights) {
+				static std::once_flag once;
+				std::call_once(once, []() {
+					if (auto* events = RE::ScriptEventSourceHolder::GetSingleton()) {
+						events->AddEventSink<RE::TESObjectLoadedEvent>(LoadedSink::Get());
+					}
+				});
 				g_armUntil.store(NowMs() + kArmMs);
 			}
 			SKSE::GetTaskInterface()->AddTask([what = std::string(a_what), tally]() {
@@ -226,43 +247,106 @@ namespace hwk::keeper
 				logger::info("{}", LoadLine(what, tally, resized));
 			});
 		}
-	}
 
-	void OnDataLoaded()
-	{
+		void OnDataLoaded()
 		{
 			std::lock_guard lock(g_lock);
 			ForEachRecord([](const RE::TESNPC* a_npc) { g_book.NoteFile(a_npc->GetFormID(), { a_npc->height, a_npc->weight }); });
 		}
-		if (auto* events = RE::ScriptEventSourceHolder::GetSingleton()) {
-			events->AddEventSink<RE::TESObjectLoadedEvent>(LoadedSink::Get());
-		}
-	}
 
-	void OnPreLoad()
-	{
-		g_armUntil.store(0);
-		std::lock_guard lock(g_lock);
-		if (!g_book.Closed()) {
-			NoteStart();
-		}
-	}
-
-	void OnPostLoad()
-	{
-		PutBack("Save loaded");
-	}
-
-	void OnNewGame()
-	{
-		g_armUntil.store(0);
+		void OnPreLoad()
 		{
+			g_armUntil.store(0);
 			std::lock_guard lock(g_lock);
 			if (!g_book.Closed()) {
 				NoteStart();
-				return;
 			}
+			Look();
 		}
-		PutBack("New game");
+
+		// SKSE calls this from the game's own clean-up, right before the records are reset
+		void OnRevert(SKSE::SerializationInterface*)
+		{
+			g_armUntil.store(0);
+			std::lock_guard lock(g_lock);
+			Look();
+		}
+
+		void OnPostLoad()
+		{
+			{
+				std::lock_guard lock(g_lock);
+				if (!g_book.Size()) {
+					return;
+				}
+			}
+			PutBack("Save loaded");
+		}
+
+		void OnNewGame()
+		{
+			{
+				std::lock_guard lock(g_lock);
+				if (!g_book.Closed()) {
+					NoteStart();
+					return;
+				}
+				if (!g_book.Size() || !g_book.Looked()) {
+					return;  // nothing to watch, or the game has reset nothing since the last put back
+				}
+			}
+			PutBack("New game");
+		}
+
+		// CommonLib ends the game when the Address Library file or an ID is missing; here that is one log line and no work
+		bool Ready()
+		{
+			const bool      ae = REL::Module::IsAE();
+			const auto      file = std::format("Data/SKSE/Plugins/{}-{}.{}", ae ? "versionlib" : "version", REL::Module::get().version().string(),
+					 REL::Module::IsVR() ? "csv" : "bin");
+			std::error_code ec;
+			if (!std::filesystem::exists(file, ec)) {
+				logger::error("Not active: {} was not found. Install the Address Library for your game version.", file);
+				return false;
+			}
+			const REL::Offset2ID table;
+			if (const auto missing = Missing(table, ae); !missing.empty()) {
+				logger::error("Not active: {} of {} needed addresses are not in {} (first: {}). Update your Address Library.", missing.size(),
+					kNeeded.size(), file, missing.front().name);
+				return false;
+			}
+			return true;
+		}
+	}
+
+	bool Start()
+	{
+		if (!Ready()) {
+			return false;
+		}
+		if (const auto* serialization = SKSE::GetSerializationInterface()) {
+			serialization->SetRevertCallback(OnRevert);  // no save or load callback: nothing of this goes into a save
+		}
+		return true;
+	}
+
+	void OnMessage(SKSE::MessagingInterface::Message* a_msg)
+	{
+		switch (a_msg->type) {
+		case SKSE::MessagingInterface::kDataLoaded:
+			OnDataLoaded();
+			break;
+		case SKSE::MessagingInterface::kPreLoadGame:
+			OnPreLoad();
+			break;
+		case SKSE::MessagingInterface::kPostLoadGame:
+			OnPostLoad();
+			break;
+		case SKSE::MessagingInterface::kNewGame:
+			OnNewGame();
+			break;
+		default:
+			break;
+		}
 	}
 }

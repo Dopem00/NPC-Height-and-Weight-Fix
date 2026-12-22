@@ -1,7 +1,7 @@
-# SkyPatcher Height and Weight Keeper - SKSE plugin for Skyrim Special Edition (AE 1.6.x / 1.7.x, SE 1.5.97) and Skyrim VR 1.4.15, one DLL.
+# NPC Height and Weight Fix - SKSE plugin for Skyrim Special Edition (AE 1.6.x / 1.7.x, SE 1.5.97) and Skyrim VR 1.4.15, one DLL.
 # Builds against a CommonLibSSE-NG checkout (alandtse/CommonLibVR, 12.1 or newer, which reads Address Library format 5).
 cmake_minimum_required(VERSION 3.24.0)
-project(HeightWeightKeeper VERSION 1.0.0 LANGUAGES CXX RC)
+project(NPCHeightWeightFix VERSION 1.0.0 LANGUAGES CXX RC)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -22,20 +22,20 @@ add_subdirectory("${COMMONLIB_PATH}" CommonLibSSE EXCLUDE_FROM_ALL)
 include("${COMMONLIB_PATH}/cmake/CommonLibSSE.cmake")
 
 configure_file(src/Version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/Version.rc" @ONLY)
-add_commonlibsse_plugin(HeightWeightKeeper
-	NAME HeightWeightKeeper
+add_commonlibsse_plugin(NPCHeightWeightFix
+	NAME NPCHeightWeightFix
 	AUTHOR "Dopem"
 	VERSION ${PROJECT_VERSION}
 	USE_ADDRESS_LIBRARY
-	SOURCES src/main.cpp src/Keeper.cpp "${CMAKE_CURRENT_BINARY_DIR}/Version.rc"
+	SOURCES src/main.cpp src/Sizes.cpp "${CMAKE_CURRENT_BINARY_DIR}/Version.rc"
 )
-target_precompile_headers(HeightWeightKeeper PRIVATE src/PCH.h)
-target_compile_definitions(HeightWeightKeeper PRIVATE SKSE_SUPPORT_XBYAK _SILENCE_ALL_MS_EXT_DEPRECATION_WARNINGS WIN32_LEAN_AND_MEAN NOMINMAX NOGDI UNICODE _UNICODE)
-target_compile_options(HeightWeightKeeper PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/permissive- /Zc:preprocessor /EHsc /utf-8 /W4 /external:W0 /wd4068 /wd4201 /wd4251 /wd4275 /Zi>)
+target_precompile_headers(NPCHeightWeightFix PRIVATE src/PCH.h)
+target_compile_definitions(NPCHeightWeightFix PRIVATE SKSE_SUPPORT_XBYAK _SILENCE_ALL_MS_EXT_DEPRECATION_WARNINGS WIN32_LEAN_AND_MEAN NOMINMAX NOGDI UNICODE _UNICODE)
+target_compile_options(NPCHeightWeightFix PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/permissive- /Zc:preprocessor /EHsc /utf-8 /W4 /external:W0 /wd4068 /wd4201 /wd4251 /wd4275 /Zi>)
 # keep the build machine's folders out of the DLL: source paths relative to the repo, the PDB by file name only
 cmake_path(NATIVE_PATH CMAKE_SOURCE_DIR NORMALIZE _src_dir)
 cmake_path(NATIVE_PATH COMMONLIB_PATH NORMALIZE _lib_dir)
-target_compile_options(HeightWeightKeeper PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/d1trimfile:${_src_dir} /d1trimfile:${_lib_dir}>)
+target_compile_options(NPCHeightWeightFix PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/d1trimfile:${_src_dir} /d1trimfile:${_lib_dir}>)
 target_compile_options(CommonLibSSE PRIVATE /d1trimfile:${_lib_dir})
 # ship a .pdb so crash loggers can name our frames
-target_link_options(HeightWeightKeeper PRIVATE /DEBUG /OPT:REF /OPT:ICF /PDBALTPATH:%_PDB%)
+target_link_options(NPCHeightWeightFix PRIVATE /DEBUG /OPT:REF /OPT:ICF /PDBALTPATH:%_PDB%)

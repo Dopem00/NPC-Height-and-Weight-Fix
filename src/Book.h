@@ -1,6 +1,12 @@
-// SkyPatcher Height and Weight Keeper - SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE and NOTICE)
+// NPC Height and Weight Fix - SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE and NOTICE)
 #pragma once
-// The rule and the numbers it needs, free of CommonLib so tests/keeper_test.cpp can run whole load sequences on it.
+// The rule and the numbers it needs, free of CommonLib so tests/sizes_test.cpp can run whole load sequences on it.
+//
+// Only NPCs that something resized at game start have a note: for all others the start value is the plugin's, so there is
+// nothing to put back. A value is put back only when the game itself reset it: Look() runs right before the game undoes
+// the running session and remembers which values are at the plugin's value already. Those were set by another mod during
+// play, and the load leaves them alone.
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace hwk
+namespace nhwf
 {
 	struct Values
 	{
@@ -20,31 +26,44 @@ namespace hwk
 
 	inline constexpr float kSame = 0.0001f;
 
+	// not-a-number compares unequal to everything
+	inline bool Same(float a_left, float a_right) { return std::abs(a_left - a_right) < kSame; }
+
 	enum class Verdict
 	{
 		kAsNoted,  // still what it was at game start
-		kRevert,   // back at the plugin file's value although game start had another one: put it back
+		kRevert,   // the game reset it to the plugin's value: put it back
+		kLeft,     // at the plugin's value, but it was there before the game reset anything: another mod did that
 		kRuntime,  // some other value: a script or another mod set it, leave it alone
 	};
 
-	// not-a-number compares unequal to everything, so it counts as kRuntime and is left alone
-	inline Verdict Judge(float a_now, float a_noted, float a_file)
+	// one value (height or weight) of one NPC
+	struct Value
 	{
-		if (std::abs(a_now - a_noted) < kSame) {
-			return Verdict::kAsNoted;
-		}
-		if (std::abs(a_now - a_file) < kSame) {
-			return Verdict::kRevert;
-		}
-		return Verdict::kRuntime;
-	}
+		float noted{ 0.0f };   // after every game-start patcher, before the first load
+		float file{ 0.0f };    // as loaded from its plugin, before SkyPatcher
+		bool  left{ false };   // Look: at the plugin's value before the game reset anything
+		bool  owed{ false };   // reset by the game and not put back, because its switch was off
 
-	// one NPC record
-	struct Note
-	{
-		Values noted;                    // after every game-start patcher, before the first load
-		Values file;                     // as loaded from its plugin, before SkyPatcher
-		bool   heightReverted{ false };  // the last load reset the height (and it was put back)
+		[[nodiscard]] Verdict Judge(float a_now) const
+		{
+			if (Same(a_now, noted)) {
+				return Verdict::kAsNoted;
+			}
+			if (Same(a_now, file)) {
+				return left ? Verdict::kLeft : Verdict::kRevert;
+			}
+			return Verdict::kRuntime;
+		}
+
+		Verdict Apply(float& a_now, bool a_keep) const
+		{
+			const auto verdict = a_keep ? Judge(a_now) : Verdict::kAsNoted;
+			if (verdict == Verdict::kRevert) {
+				a_now = noted;
+			}
+			return verdict;
+		}
 	};
 
 	struct Outcome
@@ -53,31 +72,57 @@ namespace hwk
 		Verdict weight{ Verdict::kAsNoted };
 	};
 
+	// one NPC record that something resized at game start
+	struct Note
+	{
+		Value height;
+		Value weight;
+		bool  heightReverted{ false };  // the last load reset the height (and it was put back)
+
+		// puts reset values back. Also used on a temporary record made from this one
+		Outcome Apply(float& a_height, float& a_weight, bool a_keepHeight, bool a_keepWeight) const
+		{
+			return { height.Apply(a_height, a_keepHeight), weight.Apply(a_weight, a_keepWeight) };
+		}
+	};
+
 	class Book
 	{
 	public:
 		using ID = std::uint32_t;
 
 		// at kDataLoaded, before SkyPatcher
-		void NoteFile(ID a_id, Values a_now) { _file[a_id] = a_now; }
+		void NoteFile(ID a_id, Values a_now) { _file.push_back({ a_id, a_now }); }
 
-		// before the first load or new game. No file value: file = noted, so nothing is ever put back for it
+		// before the first load or new game: keeps a note when the record is not what its plugin says. No file value: no note
 		void NoteStart(ID a_id, Values a_now)
 		{
-			const auto it = _file.find(a_id);
-			const Note note{ a_now, it == _file.end() ? a_now : it->second };
-			_heightsSet += std::abs(note.noted.height - note.file.height) >= kSame;
-			_weightsSet += std::abs(note.noted.weight - note.file.weight) >= kSame;
-			_notes[a_id] = note;
+			if (!_sorted) {
+				std::ranges::sort(_file, {}, &File::id);
+				_sorted = true;
+			}
+			const auto it = std::ranges::lower_bound(_file, a_id, {}, &File::id);
+			if (it == _file.end() || it->id != a_id) {
+				return;
+			}
+			const bool height = !Same(a_now.height, it->values.height);
+			const bool weight = !Same(a_now.weight, it->values.weight);
+			if (height || weight) {
+				_notes[a_id] = { { a_now.height, it->values.height }, { a_now.weight, it->values.weight } };
+				_heightsSet += height;
+				_weightsSet += weight;
+			}
 		}
 
+		// frees the file values: only the notes are needed from here on
 		void CloseStart()
 		{
-			_file.clear();
+			std::vector<File>{}.swap(_file);
 			_closed = true;
 		}
 
 		[[nodiscard]] bool        Closed() const { return _closed; }
+		[[nodiscard]] std::size_t FileValues() const { return _file.size(); }
 		[[nodiscard]] std::size_t Size() const { return _notes.size(); }
 		[[nodiscard]] std::size_t HeightsSet() const { return _heightsSet; }  // at game start, by SkyPatcher or another mod
 		[[nodiscard]] std::size_t WeightsSet() const { return _weightsSet; }
@@ -88,43 +133,59 @@ namespace hwk
 			return it == _notes.end() ? nullptr : &it->second;
 		}
 
-		// after a load: judge one record, put a reverted value back, remember a reverted height for the size refresh
-		Outcome Check(ID a_id, float& a_height, float& a_weight, bool a_keepHeight, bool a_keepWeight)
+		// right before the game undoes the running session. a_read(id, values) fills in what the record has now and returns
+		// false when there is no such record. Only the first look before a PutBack counts: after it the game may have reset
+		// the records already (quitting to the main menu does, and the load that follows would look again)
+		template <class F>
+		void Look(F&& a_read)
 		{
-			const auto it = _notes.find(a_id);
-			if (it == _notes.end()) {
-				return {};
+			if (!_closed || _looked) {
+				return;
 			}
-			const auto out = Apply(it->second, a_height, a_weight, a_keepHeight, a_keepWeight);
-			it->second.heightReverted = out.height == Verdict::kRevert;
-			return out;
+			_looked = true;
+			for (auto& [id, note] : _notes) {
+				Values now;
+				if (a_read(id, now)) {
+					note.height.left = !note.height.owed && Same(now.height, note.height.file);
+					note.weight.left = !note.weight.owed && Same(now.weight, note.weight.file);
+				}
+			}
 		}
 
-		// the same for a temporary record made from a_note's
-		static Outcome Apply(const Note& a_note, float& a_height, float& a_weight, bool a_keepHeight, bool a_keepWeight)
+		[[nodiscard]] bool Looked() const { return _looked; }
+
+		// after the load or new game. a_visit(id, check) finds the record and calls check(height, weight), which puts back
+		// what the game reset and returns the Outcome
+		template <class F>
+		void PutBack(bool a_keepHeight, bool a_keepWeight, F&& a_visit)
 		{
-			Outcome out;
-			if (a_keepHeight) {
-				out.height = Judge(a_height, a_note.noted.height, a_note.file.height);
-				if (out.height == Verdict::kRevert) {
-					a_height = a_note.noted.height;
-				}
+			_looked = false;
+			for (auto& [id, note] : _notes) {
+				note.heightReverted = false;
+				a_visit(id, [&](float& a_height, float& a_weight) {
+					note.height.owed = !a_keepHeight && note.height.Judge(a_height) == Verdict::kRevert;
+					note.weight.owed = !a_keepWeight && note.weight.Judge(a_weight) == Verdict::kRevert;
+					const auto out = note.Apply(a_height, a_weight, a_keepHeight, a_keepWeight);
+					note.heightReverted = out.height == Verdict::kRevert;
+					return out;
+				});
 			}
-			if (a_keepWeight) {
-				out.weight = Judge(a_weight, a_note.noted.weight, a_note.file.weight);
-				if (out.weight == Verdict::kRevert) {
-					a_weight = a_note.noted.weight;
-				}
-			}
-			return out;
 		}
 
 	private:
-		std::unordered_map<ID, Values> _file;
-		std::unordered_map<ID, Note>   _notes;
-		std::size_t                    _heightsSet{ 0 };
-		std::size_t                    _weightsSet{ 0 };
-		bool                           _closed{ false };
+		struct File
+		{
+			ID     id;
+			Values values;
+		};
+
+		std::vector<File>            _file;
+		std::unordered_map<ID, Note> _notes;
+		std::size_t                  _heightsSet{ 0 };
+		std::size_t                  _weightsSet{ 0 };
+		bool                         _sorted{ false };
+		bool                         _closed{ false };
+		bool                         _looked{ false };
 	};
 
 	// what one load did, for the log
@@ -144,8 +205,8 @@ namespace hwk
 			const bool weight = a_out.weight == Verdict::kRevert;
 			heights += height;
 			weights += weight;
-			left += a_out.height == Verdict::kRuntime;
-			left += a_out.weight == Verdict::kRuntime;
+			left += a_out.height == Verdict::kRuntime || a_out.height == Verdict::kLeft;
+			left += a_out.weight == Verdict::kRuntime || a_out.weight == Verdict::kLeft;
 			if ((height || weight) && ++npcs <= kNames) {
 				names.push_back(a_name);
 			}

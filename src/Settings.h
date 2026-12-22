@@ -1,15 +1,15 @@
-// SkyPatcher Height and Weight Keeper - SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE and NOTICE)
+// NPC Height and Weight Fix - SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE and NOTICE)
 #pragma once
-// Data/SKSE/Plugins/HeightWeightKeeper.ini, kept free of CommonLib so tests/keeper_test.cpp can read it. The file is
+// The settings (Host.h says from which file), kept free of CommonLib so tests/sizes_test.cpp can read it. The file is
 // optional and not in the download (a mod manager update would overwrite a player's edit): missing, or a key missing or
-// not understood, means the default. The repo's HeightWeightKeeper.ini is the sample the README points to.
+// not understood, means the default. The repo's NPCHeightWeightFix.ini is the sample the README points to.
 #include <algorithm>
 #include <cctype>
 #include <istream>
 #include <string>
 #include <string_view>
 
-namespace hwk
+namespace nhwf
 {
 	struct Settings
 	{

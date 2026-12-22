@@ -1,4 +1,4 @@
-// SkyPatcher Height and Weight Keeper - SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE and NOTICE)
+// NPC Height and Weight Fix - SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE and NOTICE)
 #pragma once
 #include <RE/Skyrim.h>
 #include <SKSE/SKSE.h>

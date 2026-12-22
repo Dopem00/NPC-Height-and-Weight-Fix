@@ -13,7 +13,7 @@ BACK, PANEL = "#000000", "#141414"
 WHITE, SOFT, GREY = "#ffffff", "#e6e6e6", "#9a9a9a"
 GOOD, BAD = "#7fb8d8", "#d98a5b"
 
-TITLE = "Height and Weight Keeper"
+TITLE = "NPC Height and Weight Fix"
 FOOT = "SKSE plugin  ·  Skyrim AE 1.6 – 1.7  ·  SE 1.5.97  ·  VR 1.4.15  ·  no esp"
 
 
@@ -39,9 +39,8 @@ def person(d, x, floor, height, fill):
 def banner():
     im = Image.new("RGB", (1280, 640), BACK)
     d = ImageDraw.Draw(im)
-    text(d, (640, 205), "SkyPatcher", 44, SOFT)
-    text(d, (640, 280), TITLE, 76, bold=True)
-    text(d, (640, 365), "NPCs keep their size when you load a save again", 30, SOFT)
+    text(d, (640, 255), TITLE, 76, bold=True)
+    text(d, (640, 350), "NPCs keep their size when you load a save again", 30, SOFT)
     text(d, (640, 420), FOOT, 20, GREY)
     im.save(os.path.join(HERE, "banner.png"))
 
@@ -50,7 +49,7 @@ def sizes():
     im = Image.new("RGB", (1280, 800), BACK)
     d = ImageDraw.Draw(im)
     text(d, (640, 52), "The same NPC, the same save, loaded twice", 38, bold=True)
-    rows = (("Without the plugin", 0.8975, 1.05, BAD), ("With the plugin", 0.8975, 0.8975, GOOD))
+    rows = (("Without the fix", 0.8975, 1.05, BAD), ("With the fix", 0.8975, 0.8975, GOOD))
     for i, (name, first, second, colour) in enumerate(rows):
         left = 40 + i * 610
         d.rounded_rectangle((left, 105, left + 590, 700), radius=14, fill=PANEL)
@@ -72,11 +71,11 @@ def sizes():
 def rule():
     im = Image.new("RGB", (1280, 640), BACK)
     d = ImageDraw.Draw(im)
-    text(d, (640, 52), "After each load, for every NPC", 38, bold=True)
+    text(d, (640, 52), "After each load, for every NPC resized at game start", 38, bold=True)
     rows = (
         ("Still the value from game start", "Nothing to do", SOFT),
         ("Back at the value from the plugin file", "The load reset it: put it back", GOOD),
-        ("Any other value", "A script or another mod set it: leave it", SOFT),
+        ("Any other value, or changed during play", "A script or another mod set it: leave it", SOFT),
     )
     for i, (left, right, fill) in enumerate(rows):
         y = 120 + i * 145

@@ -1,6 +1,6 @@
-SkyPatcher Height and Weight Keeper
+NPC Height and Weight Fix
 Copyright (C) 2026 Dopem
-https://github.com/Dopem00/SkyPatcher-Height-and-Weight-Keeper
+https://github.com/Dopem00/NPC-Height-and-Weight-Fix
 
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
@@ -9,8 +9,8 @@ version. It is distributed WITHOUT ANY WARRANTY; see the LICENSE file.
 
 Additional term (GNU GPL v3, section 7(b)): anyone who conveys this program, a
 modified version of it, or a work that includes its code must preserve this
-author attribution: "SkyPatcher Height and Weight Keeper by Dopem", with a link to
-https://github.com/Dopem00/SkyPatcher-Height-and-Weight-Keeper, in the notices and documentation
+author attribution: "NPC Height and Weight Fix by Dopem", with a link to
+https://github.com/Dopem00/NPC-Height-and-Weight-Fix, in the notices and documentation
 that come with it.
 
 Third-party components compiled into the plugin (licence texts in THIRD-PARTY-NOTICES.txt):

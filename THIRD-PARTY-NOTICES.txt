@@ -1,7 +1,7 @@
-SkyPatcher Height and Weight Keeper - third-party notices
+NPC Height and Weight Fix - third-party notices
 ============================================
 
-HeightWeightKeeper.dll is built from the SkyPatcher Height and Weight Keeper source (GNU GPL v3 or later, see LICENSE and
+NPCHeightWeightFix.dll is built from the NPC Height and Weight Fix source (GNU GPL v3 or later, see LICENSE and
 NOTICE) and contains code from the components below, each used under its own licence. Their licence
 texts and notices follow.
 
@@ -9,7 +9,7 @@ texts and notices follow.
 ------------------------------------------------------------------------------
 CommonLibSSE NG (alandtse fork), https://github.com/alandtse/CommonLibSSE-NG (commit 8ffc2b74a)
 Licence: GPL-3.0-or-later WITH Modding Exception AND GPL-3.0 Linking Exception (with Corresponding Source).
-The full GNU GPL v3 text is the LICENSE file shipped with SkyPatcher Height and Weight Keeper. The exceptions read:
+The full GNU GPL v3 text is the LICENSE file shipped with NPC Height and Weight Fix. The exceptions read:
 
 This Program is intended to be used with and modify existing code (the "Modded Code") and to build a robust modding community with open source principles. The purpose of this exception is to address issues when an open source modding community interacts with potentially proprietary code. In addition, the modding community often uses libraries (the "Modding Libraries") under licenses that may be incompatible with the GPL ("Modding Library Licenses").
 
