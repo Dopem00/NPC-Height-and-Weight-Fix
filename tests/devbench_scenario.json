@@ -1,0 +1,18 @@
+{
+  "action": "run",
+  "steps": [
+    { "tool": "game", "args": { "action": "load", "name": "YOUR_SAVE" } },
+    { "waitFor": "postLoadGame" },
+    { "waitUntil": "playerLoaded" },
+    { "wait": 5000 },
+    { "tool": "papyrus", "args": { "action": "call", "script": "ObjectReference", "function": "GetScale", "self": { "form": "0x1A66E" } } },
+    { "tool": "console", "args": { "command": "setessential 13BA3 1" } },
+    { "wait": 1000 },
+    { "tool": "game", "args": { "action": "load", "name": "YOUR_SAVE" } },
+    { "waitFor": "postLoadGame" },
+    { "waitUntil": "playerLoaded" },
+    { "wait": 5000 },
+    { "tool": "papyrus", "args": { "action": "call", "script": "ObjectReference", "function": "GetScale", "self": { "form": "0x1A66E" } } },
+    { "tool": "log", "args": { "action": "tail", "file": "HeightWeightKeeper.log", "tail": 10 } }
+  ]
+}
