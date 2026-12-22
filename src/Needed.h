@@ -27,6 +27,9 @@ namespace hwk
 		Needed{ "LookupReferenceByHandle", 12204, 12332 },
 		Needed{ "BSReadWriteLock::LockForRead", 66976, 68233 },
 		Needed{ "BSReadWriteLock::UnlockForRead", 66982, 68239 },
+		Needed{ "MemoryManager::GetSingleton", 11045, 11141 },
+		Needed{ "MemoryManager::Allocate", 66859, 68115 },
+		Needed{ "MemoryManager::Deallocate", 66861, 68117 },
 	};
 
 	// the needed entries that are not in a table of { id, offset } entries such as REL::Offset2ID

@@ -211,10 +211,17 @@ namespace hwk::keeper
 			SKSE::GetTaskInterface()->AddTask([what = std::string(a_what), tally]() {
 				std::size_t resized = 0;
 				if (auto* lists = RE::ProcessLists::GetSingleton()) {
-					lists->ForAllActors([&](RE::Actor* a_actor) {
-						resized += FixActor(a_actor);
-						return RE::BSContainer::ForEachResult::kContinue;
-					});
+					// not ForAllActors: it looks up non-const handles, and VR has no address for that (ID 12785)
+					for (const auto* list : lists->allProcesses) {
+						if (!list) {
+							continue;
+						}
+						for (const auto& handle : *list) {
+							if (const auto actor = handle.get()) {
+								resized += FixActor(actor.get());
+							}
+						}
+					}
 				}
 				logger::info("{}", LoadLine(what, tally, resized));
 			});
