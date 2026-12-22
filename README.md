@@ -118,6 +118,8 @@ while you play.
   loads (leave the area and come back). Rebuilding it on the spot needs a full reset of the NPC's 3D.
 - **One rare case.** If another mod sets an NPC to exactly the plugin's height or weight while a save is being loaded,
   this fix can't tell that from the reset and changes it back. The same change made during play is left alone.
+- The game can also build its records again without telling plugins, for example with a console command that resets the
+  world. NPCs that go back to the plugin's size that way stay so until you restart the game.
 - **Race heights.** SkyPatcher can also set the height or weight of a race. Those are not watched.
 
 ### The order of the two DLLs
