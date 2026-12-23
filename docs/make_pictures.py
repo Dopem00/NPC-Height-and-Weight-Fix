@@ -49,22 +49,23 @@ def sizes():
     im = Image.new("RGB", (1280, 800), BACK)
     d = ImageDraw.Draw(im)
     text(d, (640, 52), "The same NPC, the same save, loaded twice", 38, bold=True)
-    rows = (("Without the fix", 0.8975, 1.05, BAD), ("With the fix", 0.8975, 0.8975, GOOD))
+    rows = (("Without the fix", 1.365, 1.05, BAD), ("With the fix", 1.365, 1.365, GOOD))
+    unit = 300  # pixels for a scale of 1
     for i, (name, first, second, colour) in enumerate(rows):
         left = 40 + i * 610
         d.rounded_rectangle((left, 105, left + 590, 700), radius=14, fill=PANEL)
         text(d, (left + 295, 145), name, 28, bold=True)
         floor = 590
-        top = floor - 380 * first
+        top = floor - unit * first
         for x in range(left + 40, left + 550, 16):
             d.line((x, top, x + 8, top), fill=GREY, width=2)
         d.line((left + 40, floor, left + 550, floor), fill=GREY, width=2)
         for x, value, label, fill in ((left + 165, first, "First load", SOFT), (left + 425, second, "Second load", colour)):
-            person(d, x, floor, 380 * value, fill)
+            person(d, x, floor, unit * value, fill)
             text(d, (x, 625), label, 22, SOFT)
             text(d, (x, 660), f"{value:g}", 26, fill, bold=True)
-    text(d, (640, 735), "Hulda, GetScale, Skyrim 1.7.104. She has a SkyPatcher height line; 1.05 is what the plugin files give.", 20, GREY)
-    text(d, (640, 765), "The numbers on the right were measured with the version before this release.", 20, GREY)
+    text(d, (640, 735), "Hulda, read with GetScale on Skyrim 1.7.104.", 20, GREY)
+    text(d, (640, 765), "A SkyPatcher line makes her 1.365; 1.05 is what the plugin files give.", 20, GREY)
     im.save(os.path.join(HERE, "two_loads.png"))
 
 
