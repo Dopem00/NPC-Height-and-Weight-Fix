@@ -5,6 +5,9 @@
 NPCs keep their size when you load a save again. A small SKSE plugin for Skyrim AE 1.6.x / 1.7.x, SE 1.5.97 and VR
 1.4.15, one DLL for all of them. No esp.
 
+**Download:** [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/204636) ·
+[GitHub releases](https://github.com/Dopem00/NPC-Height-and-Weight-Fix/releases)
+
 **Also available in one file:** [Dopem's Fixes - All in One](https://github.com/Dopem00/Dopems-Fixes)
 ([Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/204402)) has this same fix from version 1.1.0 on,
 together with FaceMorphLock Fix, Door Path Null Cell Fix and Papyrus Long String Fix, with one switch per fix. You need
@@ -18,6 +21,10 @@ you restart the game, Hulda is short again.
 [SkyPatcher](https://www.nexusmods.com/skyrimspecialedition/mods/106659) sets NPC heights and weights once, when the game
 starts. When you load a second save without closing the game, Skyrim builds some NPCs again from their plugin files.
 SkyPatcher 8.0.1 does not set their size a second time. This plugin puts it back after every load.
+
+**SkyPatcher 8.1.0** (24 December 2026) is not tested with this plugin yet. All tests here were made with 8.0.1. Its list
+of changes says that fewer NPCs are rebuilt after a load, and it does not name height or weight. So it is not known yet if
+you still need this plugin with it. The check under "Do I have this?" shows it: do it once without this plugin.
 
 Measured with `GetScale` on 1.7.104, without this plugin:
 
@@ -47,8 +54,9 @@ You do not need this plugin if your heights come from an esp, or if nothing you 
 ## Requirements
 
 - [SKSE64](https://skse.silverlock.org/) (VR: SKSEVR, same page)
-- [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444), the file for your game
-  version (VR: [VR Address Library for SKSEVR](https://www.nexusmods.com/skyrimspecialedition/mods/58101))
+- [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444): take the main file (All in One).
+  The same file works for 1.5.97, 1.6 and 1.7. VR needs the [VR Address Library for SKSEVR](https://www.nexusmods.com/skyrimspecialedition/mods/58101)
+  instead
 - [SkyPatcher](https://www.nexusmods.com/skyrimspecialedition/mods/106659), if your sizes come from it. This plugin does
   not need it to run
 - [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist), x64
