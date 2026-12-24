@@ -161,8 +161,8 @@ name, not read line by line.
 
 ## Compatibility
 
-- **Compatible with everything.** It has no hooks and no code patches, so it can't clash with another mod's patches. If a
-  load reset someone's size, it puts it back. If not, it does nothing.
+- **No known conflicts.** No esp, no changed records, nothing in your save, so it should work with any mod list. If you
+  find a clash, tell me and I will look into it.
 - **SynthEBD:** its height lines are kept.
 - **RaceMenu, OBody and other body mods:** they change bones and body shape, not the values this plugin watches. RaceMenu
   and OBody were both running in the game where this version was tested. Racial Body Morphs is not tested.
