@@ -80,6 +80,12 @@ namespace SKSE
 		}
 
 		template <class... Args>
+		void warn(std::format_string<Args...> a_text, Args&&... a_args)
+		{
+			Add("warn", std::format(a_text, std::forward<Args>(a_args)...));
+		}
+
+		template <class... Args>
 		void error(std::format_string<Args...> a_text, Args&&... a_args)
 		{
 			Add("error", std::format(a_text, std::forward<Args>(a_args)...));

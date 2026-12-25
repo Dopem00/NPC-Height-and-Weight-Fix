@@ -35,6 +35,7 @@ namespace
 		Records                 file;
 		Records                 now;
 		std::set<std::uint32_t> changed;  // records the running game changed: rebuilt by the next clean-up
+		Records                 saved;    // outfits a script changed (SetOutfit) in the save that is loaded next
 		nhwf::Book              book;
 
 		// a_late: the file values are read after the patch (the two DLLs in the wrong order)
@@ -99,30 +100,42 @@ namespace
 
 		void QuitToMainMenu() { CleanUp(); }
 
-		nhwf::Tally PutBack(bool a_height = true, bool a_weight = true)
+		nhwf::Tally PutBack(nhwf::Keep a_keep = {})
 		{
 			nhwf::Tally tally;
-			book.PutBack(a_height, a_weight, [&](std::uint32_t a_id, auto&& a_check) {
+			book.PutBack(a_keep, [&](std::uint32_t a_id, auto&& a_check) {
 				if (const auto it = now.find(a_id); it != now.end()) {
-					tally.Add(a_check(it->second.height, it->second.weight), std::format("NPC{}", a_id));
+					tally.Add(a_check(it->second, [&](bool a_sleep) { return Saved(a_id, a_sleep); }), std::format("NPC{}", a_id));
 				}
 			});
 			return tally;
 		}
 
+		// 0 in saved: that outfit has no change of its own in the save
+		bool Saved(std::uint32_t a_id, bool a_sleep) const
+		{
+			const auto it = saved.find(a_id);
+			return it != saved.end() && (a_sleep ? it->second.sleep : it->second.outfit) != 0;
+		}
+
 		// a_during: what other mods set from their own save data while the save loads
-		nhwf::Tally Load(const Records& a_during = {}, bool a_height = true, bool a_weight = true)
+		nhwf::Tally Load(const Records& a_during = {}, nhwf::Keep a_keep = {})
 		{
 			NoteStart();  // kPreLoadGame
 			Look();
 			CleanUp();
+			for (const auto& [id, values] : saved) {
+				now[id].outfit = values.outfit ? values.outfit : now[id].outfit;
+				now[id].sleep = values.sleep ? values.sleep : now[id].sleep;
+			}
 			Set(a_during);
-			return PutBack(a_height, a_weight);  // kPostLoadGame
+			return PutBack(a_keep);  // kPostLoadGame
 		}
 
 		nhwf::Tally NewGame()
 		{
 			NoteStart();
+			saved.clear();
 			return book.Looked() ? PutBack() : nhwf::Tally{};
 		}
 	};
@@ -183,7 +196,7 @@ namespace
 
 		std::size_t visited = 0;
 		game.Look();
-		game.book.PutBack(true, true, [&](std::uint32_t, auto&&) { ++visited; });
+		game.book.PutBack({}, [&](std::uint32_t, auto&&) { ++visited; });
 		Expect(visited == 2, "a load goes over the two notes only");
 
 		FakeGame none;
@@ -290,10 +303,11 @@ namespace
 		nhwf::Values left = game.now[1];  // the temporary records are made while the save loads
 		nhwf::Values reset = game.now[2];
 		game.PutBack();
-		auto out = game.book.Find(1)->Apply(left.height, left.weight, true, true);
+		const auto none = [](bool) { return false; };
+		auto       out = game.book.Find(1)->ApplyToCopy(left, {}, none);
 		Expect(out.height == nhwf::Verdict::kLeft && Near(left.height, 1.0f), "leveled NPC of a record left alone: its height stays");
 		Expect(out.weight == nhwf::Verdict::kRevert && Near(left.weight, 80.0f), "and its weight is put back");
-		out = game.book.Find(2)->Apply(reset.height, reset.weight, true, true);
+		out = game.book.Find(2)->ApplyToCopy(reset, {}, none);
 		Expect(out.height == nhwf::Verdict::kRevert && Near(reset.height, 0.9f) && Near(reset.weight, 80.0f), "leveled NPC of a reset record: put back");
 	}
 
@@ -303,18 +317,18 @@ namespace
 		game.Start({ { 1, { 1.0f, 50.0f } } }, { { 1, { 0.9f, 80.0f } } });
 		game.Load();
 		game.changed = { 1 };
-		auto tally = game.Load({}, false, true);
+		auto tally = game.Load({}, { false, true });
 		Expect(tally.heights == 0 && tally.weights == 1 && Near(game.now[1].height, 1.0f), "bHeight=false leaves the height");
-		tally = game.Load({}, false, true);
+		tally = game.Load({}, { false, true });
 		Expect(tally.heights == 0 && tally.left == 0 && Near(game.now[1].height, 1.0f), "and at the next load too");
 		tally = game.Load();
 		Expect(tally.heights == 1 && Near(game.now[1].height, 0.9f), "switched on again: the next load puts it back");
 		game.changed = { 1 };
-		tally = game.Load({}, false, false);
+		tally = game.Load({}, { false, false });
 		Expect(tally.npcs == 0 && Near(game.now[1].height, 1.0f) && Near(game.now[1].weight, 50.0f), "both off: nothing is written");
 		game.Load();
 		game.Set({ { 1, { 1.0f, 80.0f } } });
-		game.Load({}, false, true);
+		game.Load({}, { false, true });
 		game.Load();
 		Expect(Near(game.now[1].height, 1.0f), "set by a mod, a load with the switch off, a load with it on: still left alone");
 
@@ -349,21 +363,107 @@ namespace
 		Expect(before("NPCHeightWeightFix.dll", "SkyPatcher.dll") && before("DopemFixes.dll", "SkyPatcher.dll"), "both DLL names sort before SkyPatcher.dll");
 	}
 
+	// outfits: the plugin's, the one from game start, and what a script picked
+	constexpr nhwf::ID kPlain = 0x1000, kNew = 0x2000, kScript = 0x3000, kSleep = 0x4000;
+
+	void TestOutfits()
+	{
+		const nhwf::Values file{ 1.0f, 50.0f, kPlain };
+		const nhwf::Values patch{ 1.0f, 50.0f, kNew, kSleep };
+		FakeGame           game;
+		game.Start({ { 1, file }, { 2, file }, { 3, file } }, { { 1, patch }, { 2, patch } });
+		auto tally = game.Load();
+		Expect(game.book.Size() == 2 && game.book.OutfitsSet() == 4 && game.book.HeightsSet() == 0, "game start: 2 NPCs with 2 outfits each");
+		Expect(tally.npcs == 0 && tally.left == 0, "outfits, first load: nothing to do");
+
+		game.changed = { 1, 3 };
+		tally = game.Load();
+		Expect(tally.outfits == 2 && tally.npcs == 1 && tally.left == 0 && tally.heights == 0, "second load: both outfits of NPC1 back");
+		Expect(game.now[1].outfit == kNew && game.now[1].sleep == kSleep && game.now[3].outfit == kPlain, "and the NPC nobody dressed stays");
+		Expect(game.book.Find(1)->outfit.reverted && !game.book.Find(2)->outfit.reverted && !game.book.Find(1)->heightReverted, "only NPC1 is dressed again");
+		tally = game.Load();
+		Expect(tally.npcs == 0 && !game.book.Find(1)->outfit.reverted, "third load with no change: nothing");
+
+		// SetOutfit by a script: in the save, so it comes back with it
+		game.changed = { 1, 2 };
+		game.saved = { { 1, { 0, 0, kScript } }, { 2, { 0, 0, kPlain } } };
+		tally = game.Load();
+		Expect(game.now[1].outfit == kScript && game.now[2].outfit == kPlain, "a script's outfits from the save stay, also the plugin's own");
+		Expect(game.now[1].sleep == kSleep && game.now[2].sleep == kSleep && tally.outfits == 2 && tally.left == 2, "their sleep outfits are put back");
+		Expect(!game.book.Find(1)->outfit.reverted && !game.book.Find(2)->outfit.reverted, "and nobody is dressed again for it");
+		auto copy = game.now[2];
+		copy.sleep = 0;
+		const auto none = [](bool) { return false; };
+		auto       out = game.book.Find(2)->ApplyToCopy(copy, {}, none);
+		Expect(out.outfit == nhwf::Verdict::kAsNoted && copy.outfit == kPlain, "a leveled NPC made from it: the script's outfit stays");
+		Expect(out.sleep == nhwf::Verdict::kRevert && copy.sleep == kSleep, "and the sleep outfit is put back");
+
+		// another save, made before the script did anything
+		game.changed = { 1, 2 };
+		game.saved.clear();
+		tally = game.Load();
+		Expect(game.now[1].outfit == kNew && game.now[2].outfit == kNew && tally.outfits == 4 && tally.left == 0, "an older save: the start outfits are back");
+		copy = file;
+		out = game.book.Find(2)->ApplyToCopy(copy, {}, none);
+		Expect(out.outfit == nhwf::Verdict::kRevert && copy.outfit == kNew, "a leveled NPC made from it: put back");
+		copy = file;
+		out = game.book.Find(2)->ApplyToCopy(copy, {}, [](bool a_sleep) { return !a_sleep; });
+		Expect(out.outfit == nhwf::Verdict::kLeft && copy.outfit == kPlain && copy.sleep == kSleep, "unless its own outfit is in the save");
+
+		game.Load();
+		copy = file;
+		out = game.book.Find(2)->ApplyToCopy(copy, {}, none);
+		Expect(!out.Any() && copy.outfit == kPlain && copy.sleep == 0, "nor when this load did not reset the record behind it");
+
+		game.changed = { 1 };
+		game.QuitToMainMenu();
+		tally = game.NewGame();
+		Expect(tally.outfits == 2 && game.now[1].outfit == kNew, "main menu, then a new game: put back");
+
+		// the switch
+		game.changed = { 1 };
+		tally = game.Load({}, { true, true, false });
+		Expect(tally.npcs == 0 && tally.left == 0 && game.now[1].outfit == kPlain && game.now[1].sleep == 0, "bOutfit=false leaves the outfits");
+		tally = game.Load();
+		Expect(tally.outfits == 2 && game.now[1].outfit == kNew && game.now[1].sleep == kSleep, "switched on again: the next load puts them back");
+	}
+
+	void TestOutfitsAndNone()
+	{
+		// from nothing to an outfit, from an outfit to nothing, a height only, and an outfit made at run time
+		constexpr nhwf::ID kMade = 0xFF000800;
+		FakeGame           game;
+		game.Start({ { 1, { 1.0f, 50.0f, 0 } }, { 2, { 1.0f, 50.0f, kPlain } }, { 3, { 1.0f, 50.0f, kPlain } }, { 4, { 1.0f, 50.0f, kPlain } },
+					   { 5, { 1.0f, 50.0f, kPlain } } },
+			{ { 1, { 1.0f, 50.0f, kNew } }, { 2, { 1.0f, 50.0f, 0 } }, { 3, { 0.9f, 50.0f, kPlain } }, { 4, { 1.0f, 50.0f, kMade } },
+				{ 5, { 0.9f, 50.0f, kMade } } });
+		game.Load();
+		Expect(game.book.Size() == 4 && !game.book.Find(4) && game.book.OutfitsSet() == 2, "an outfit made at run time gets no note");
+		game.changed = { 1, 2, 3, 4, 5 };
+		const auto tally = game.Load();
+		Expect(game.now[1].outfit == kNew && game.now[2].outfit == 0, "none to an outfit and an outfit to none: both put back");
+		Expect(Near(game.now[3].height, 0.9f) && game.now[3].outfit == kPlain && !game.book.Find(3)->outfit.reverted, "height only: the outfit is not touched");
+		Expect(game.now[5].outfit == kPlain && Near(game.now[5].height, 0.9f), "nor is one made at run time put back");
+		Expect(tally.outfits == 2 && tally.heights == 2 && tally.npcs == 4 && tally.left == 0, "and counted so");
+		game.Set({ { 3, { 0.9f, 50.0f, kScript } } });
+		Expect(game.Load().left == 0, "a script's outfit on an NPC whose outfit nobody set at game start is not our business");
+	}
+
 	void TestLogLine()
 	{
 		nhwf::Tally tally;
-		Expect(nhwf::LoadLine("Save loaded", tally, 0) == "Save loaded: no NPC height or weight was reset, nothing to put back.", "quiet line");
+		Expect(nhwf::LoadLine("Save loaded", tally, 0, 0) == "Save loaded: no NPC height, weight or outfit was reset, nothing to put back.", "quiet line");
 		tally.Add({ nhwf::Verdict::kRevert, nhwf::Verdict::kRuntime }, "Hulda 00013BA3");
-		const auto one = nhwf::LoadLine("Save loaded", tally, 1);
+		const auto one = nhwf::LoadLine("Save loaded", tally, 1, 2);
 		Expect(one ==
-				   "Save loaded: put back 1 height and 0 weights that the load had reset (Hulda 00013BA3). Resized 1 NPC already in the area. "
-				   "Left alone 1 value set by other mods or scripts.",
+				   "Save loaded: put back 1 height, 0 weights and 0 outfits that the load had reset (Hulda 00013BA3). Resized 1 NPC already in the "
+				   "area. Dressed 2 NPCs again. Left alone 1 value set by other mods or scripts.",
 			"one NPC: " + one);
 		for (int i = 0; i < 6; ++i) {
-			tally.Add({ nhwf::Verdict::kRevert, nhwf::Verdict::kRevert }, "X");
+			tally.Add({ nhwf::Verdict::kRevert, nhwf::Verdict::kRevert, nhwf::Verdict::kRevert, nhwf::Verdict::kRevert }, "X");
 		}
-		const auto seven = nhwf::LoadLine("New game", tally, 0);
-		Expect(seven.starts_with("New game: put back 7 heights and 6 weights that the load had reset (Hulda 00013BA3, X, X, X, X and 2 more)."),
+		const auto seven = nhwf::LoadLine("New game", tally, 0, 0);
+		Expect(seven.starts_with("New game: put back 7 heights, 6 weights and 12 outfits that the load had reset (Hulda 00013BA3, X, X, X, X and 2 more)."),
 			"seven NPCs: " + seven);
 	}
 
@@ -373,12 +473,13 @@ namespace
 			std::istringstream in(a_text);
 			return nhwf::ReadSettings(in);
 		};
-		Expect(read("") == nhwf::Settings{ true, true, false }, "empty file: defaults");
-		Expect(read("[Fix]\r\nbHeight=false\r\nbWeight = 0\r\n[Log]\r\nbDetails=TRUE\r\n") == nhwf::Settings{ false, false, true }, "all three");
+		Expect(read("") == nhwf::Settings{ true, true, true, false }, "empty file: defaults");
+		Expect(read("[Fix]\r\nbHeight=false\r\nbWeight = 0\r\nbOutfit=False\r\n[Log]\r\nbDetails=TRUE\r\n") == nhwf::Settings{ false, false, false, true },
+			"all four");
 		Expect(read("\xEF\xBB\xBF"
-					"bheight=0 ; off\n") == nhwf::Settings{ false, true, false },
+					"bheight=0 ; off\n") == nhwf::Settings{ false, true, true, false },
 			"UTF-8 mark, case, comment");
-		Expect(read(";bHeight=false\n#bWeight=false\nbHeight=maybe\nnonsense\n") == nhwf::Settings{ true, true, false }, "comments and unknown values keep the defaults");
+		Expect(read(";bHeight=false\n#bWeight=false\nbHeight=maybe\nnonsense\n") == nhwf::Settings{ true, true, true, false }, "comments and unknown values keep the defaults");
 	}
 
 	struct Entry
@@ -401,6 +502,7 @@ namespace
 		ae.pop_back();
 		const auto missing = nhwf::Missing(ae, true);
 		Expect(missing.size() == 2 && missing[0].name == "TESObjectREFR::SetScale", "a zero offset and a missing ID are found");
+		Expect(!missing[0].outfits && missing[1].name == "UpdateWornGear" && missing[1].outfits, "and which of them only the outfits need");
 	}
 }
 
@@ -414,6 +516,8 @@ int main()
 	TestMainMenu();
 	TestLeveled();
 	TestSwitchesAndOrder();
+	TestOutfits();
+	TestOutfitsAndNone();
 	TestLogLine();
 	TestSettings();
 	TestNeeded();

@@ -15,6 +15,7 @@ namespace nhwf
 	{
 		bool height{ true };    // bHeight: put reset heights back
 		bool weight{ true };    // bWeight: put reset weights back
+		bool outfit{ true };    // bOutfit: put reset outfits back
 		bool details{ false };  // bDetails: one more log line per NPC that was put back
 
 		bool operator==(const Settings&) const = default;
@@ -58,6 +59,8 @@ namespace nhwf
 				target = &settings.height;
 			} else if (EqualNoCase(key, "bWeight")) {
 				target = &settings.weight;
+			} else if (EqualNoCase(key, "bOutfit")) {
+				target = &settings.outfit;
 			} else if (EqualNoCase(key, "bDetails")) {
 				target = &settings.details;
 			} else {

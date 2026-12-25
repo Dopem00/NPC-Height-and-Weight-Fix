@@ -40,7 +40,7 @@ def banner():
     im = Image.new("RGB", (1280, 640), BACK)
     d = ImageDraw.Draw(im)
     text(d, (640, 255), TITLE, 76, bold=True)
-    text(d, (640, 350), "NPCs keep their size when you load a save again", 30, SOFT)
+    text(d, (640, 350), "NPCs keep their size and their clothes when you load a save again", 30, SOFT)
     text(d, (640, 420), FOOT, 20, GREY)
     im.save(os.path.join(HERE, "banner.png"))
 
@@ -72,7 +72,7 @@ def sizes():
 def rule():
     im = Image.new("RGB", (1280, 640), BACK)
     d = ImageDraw.Draw(im)
-    text(d, (640, 52), "After each load, for every NPC resized at game start", 38, bold=True)
+    text(d, (640, 52), "After each load, for every NPC changed at game start", 38, bold=True)
     rows = (
         ("Still the value from game start", "Nothing to do", SOFT),
         ("Back at the value from the plugin file", "The load reset it: put it back", GOOD),
@@ -86,7 +86,7 @@ def rule():
         text(d, (955, y + 57), right, 25, fill, bold=fill == GOOD)
         d.line((605, y + 57, 662, y + 57), fill=GREY, width=3)
         d.polygon(((675, y + 57), (658, y + 48), (658, y + 66)), fill=GREY)
-    text(d, (640, 590), "Height and weight are checked separately. The player is never touched.", 22, GREY)
+    text(d, (640, 590), "Height, weight and outfits are checked separately. The player is never touched.", 22, GREY)
     im.save(os.path.join(HERE, "rule.png"))
 
 

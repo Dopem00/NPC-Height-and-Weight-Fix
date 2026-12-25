@@ -15,6 +15,7 @@ namespace nhwf
 		std::string_view name;
 		std::uint64_t    se;  // SE 1.5.97 and VR 1.4.15
 		std::uint64_t    ae;  // AE 1.6.x and 1.7.x
+		bool             outfits{ false };  // only the outfits need it: without it they stay off, height and weight work
 	};
 
 	inline constexpr std::array kNeeded{
@@ -30,6 +31,13 @@ namespace nhwf
 		Needed{ "MemoryManager::GetSingleton", 11045, 11141 },
 		Needed{ "MemoryManager::Allocate", 66859, 68115 },
 		Needed{ "MemoryManager::Deallocate", 66861, 68117 },
+		Needed{ "BGSSaveLoadGame", 516851, 403330, true },
+		Needed{ "BGSSaveLoadGame::GetChange", 34655, 35577, true },
+		Needed{ "Actor::HasOutfitItems", 19265, 19691, true },
+		Needed{ "Actor::RemoveOutfitItems", 19264, 19690, true },
+		Needed{ "ActorEquipManager::GetSingleton", 514494, 400636, true },
+		Needed{ "ActorEquipManager::UnequipObject", 37945, 38901, true },
+		Needed{ "UpdateWornGear", 24234, 418622, true },  // the AE ID is not in the files for 1.6.317 to 1.6.353
 	};
 
 	// the needed entries that are not in a table of { id, offset } entries such as REL::Offset2ID

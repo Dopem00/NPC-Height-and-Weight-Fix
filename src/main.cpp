@@ -1,5 +1,6 @@
 // NPC Height and Weight Fix - SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE and NOTICE)
 #include "PCH.h"
+#include "LogFile.h"
 #include "Sizes.h"
 
 // Start-up and messages; the work is in Sizes.cpp, the rule in Book.h. No hook and no code patch.
@@ -14,7 +15,7 @@ namespace
 		if (!path) {
 			return;
 		}
-		auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>((*path / std::format("{}.log", kName)).string(), true);
+		auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(nhwf::OpenLog(*path / std::format("{}.log", kName)));
 		auto log = std::make_shared<spdlog::logger>(std::string(kName), std::move(sink));
 		log->set_level(spdlog::level::info);
 		log->flush_on(spdlog::level::info);

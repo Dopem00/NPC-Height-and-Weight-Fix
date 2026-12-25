@@ -47,7 +47,7 @@ namespace
 	{
 		char         before[0x1F8];
 		nhwf::Values values;
-		char         after[0x68];
+		char         after[0x60];
 	};
 
 	template <class F>
@@ -75,7 +75,7 @@ namespace
 		std::ranges::shuffle(order, random);
 		for (const auto id : order) {
 			game[id] = std::make_unique<Record>();
-			game[id]->values = { 1.0f, 50.0f };
+			game[id]->values = { 1.0f, 50.0f, 0x1000 };
 		}
 
 		Cost       cost{};
@@ -88,7 +88,7 @@ namespace
 			}
 		});
 		for (std::uint32_t i = 0; i < a_resized; ++i) {
-			game[order[i]]->values = { 0.9f, 80.0f };
+			game[order[i]]->values = { 0.9f, 80.0f, 0x2000 };
 		}
 		cost.start = Ms([&] {
 			for (const auto id : order) {
@@ -106,12 +106,11 @@ namespace
 			});
 		});
 		for (std::uint32_t i = 0; i < a_resized; i += 2) {
-			game[order[i]]->values = { 1.0f, 50.0f };  // the load resets every second one
+			game[order[i]]->values = { 1.0f, 50.0f, 0x1000 };  // the load resets every second one
 		}
 		cost.load += Ms([&] {
-			book.PutBack(true, true, [&](std::uint32_t a_id, auto&& a_check) {
-				auto& values = game[a_id]->values;
-				cost.back += a_check(values.height, values.weight).height == nhwf::Verdict::kRevert;
+			book.PutBack({}, [&](std::uint32_t a_id, auto&& a_check) {
+				cost.back += a_check(game[a_id]->values, [](bool) { return false; }).height == nhwf::Verdict::kRevert;
 			});
 		});
 		return cost;
